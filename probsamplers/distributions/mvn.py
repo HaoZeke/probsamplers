@@ -1,6 +1,7 @@
 import numpy as np
+from scipy.linalg import solve_triangular
+
 from probsamplers import _aux
-import scipy.stats
 
 
 class MultivariateNormal:
@@ -39,17 +40,20 @@ class MultivariateNormal:
             self.mean, self.covMat
         )
 
+    def _whiten(self, x):
+        return solve_triangular(self.covL, self.mean - x, lower=True)
+
     def logDensity(self, x):
-        diff = self.mean - x
-        eqsolv = np.linalg.solve(self.covL, diff)
-        return self.constant - np.linalg.norm(
-            self.logDet - 0.5 * np.linalg.solve(self.covL, eqsolv)
-        )
+        """Return the normal log density at x."""
+        z = self._whiten(x)
+        # logDet is the log determinant of L, where covariance = L L.T.
+        return self.constant - self.logDet - 0.5 * np.dot(z, z)
 
     def gradLogDensity(self, x):
-        diff = self.mean - x
-        eqsolv2 = np.linalg.solve(self.covL, diff)
-        return -1 * np.linalg.solve(self.covL, eqsolv2)
+        """Return the gradient of the log density with respect to x."""
+        return solve_triangular(
+            self.covL, self._whiten(x), lower=True, trans="T"
+        )
 
     def __repr__(self):
         return f"mu: {self.mean} \t logDet: {self.logDet} \n cov: {self.covMat}\n covL: {self.covL}\n"
