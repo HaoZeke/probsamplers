@@ -1,0 +1,36 @@
+#+options: toc:nil num:nil
+
+* probsamplers
+
+Draw samples and check probability densities in Python. The examples
+build on Chi Feng's [[https://github.com/chi-feng/mcmc-demo][mcmc-demo]] and the [[https://github.com/Paul-Yuchao-Dong/am207][AM207 course material]].
+
+** Install and test
+
+From the project root, use a virtual environment with Python 3.11 or
+later. For an editable install, replace the dot with ~-e .~.
+
+#+begin_src sh
+python -m pip install . pytest
+python -m pytest -q
+#+end_src
+
+** Check a normal distribution
+
+Draw a point, then evaluate the log density at a fixed position. The
+sample varies. Its shape and the gradient at the fixed point do not.
+
+#+begin_src python
+import numpy as np
+from probsamplers.distributions.mvn import MultivariateNormal
+
+normal = MultivariateNormal(np.zeros(2), np.eye(2))
+assert normal.getSample().shape == (2,)
+x = np.array([2.0, 0.0])
+print(normal.logDensity(x))
+print(normal.gradLogDensity(x))
+#+end_src
+
+Expect about -3.837877 and the vector ~[-2., 0.]~. The gradient points
+towards the origin. The [[https://scimap.rgoswami.me/guides/probsamplers][quickstart]] checks a correlated distribution
+against SciPy. The [[https://github.com/HaoZeke/probsamplers/blob/main/CHANGELOG.org][release notes]] describe the correction in 0.1.3.
