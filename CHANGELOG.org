@@ -1,0 +1,23 @@
+#+title: probsamplers release notes
+#+options: toc:nil num:nil
+
+* 0.1.3 - 2026-12-26
+
+=MultivariateNormal.logDensity= and =gradLogDensity= now use the
+Cholesky factor of the covariance. A check at the mean can miss a
+wrong sign in the gradient. Try the point =(2, 0)= under a standard
+normal in two dimensions.
+
+#+begin_src python
+import numpy as np
+from probsamplers.distributions.mvn import MultivariateNormal
+
+normal = MultivariateNormal(np.zeros(2), np.eye(2))
+point = np.array([2.0, 0.0])
+np.testing.assert_allclose(normal.logDensity(point), -np.log(2 * np.pi) - 2)
+np.testing.assert_array_equal(normal.gradLogDensity(point), [-2.0, 0.0])
+#+end_src
+
+The log density falls by two from its value at the mean. The gradient
+points back towards the mean. The [[https://scimap.rgoswami.me/guides/probsamplers][quickstart]] compares both results with
+independent calculations.
