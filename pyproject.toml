@@ -14,6 +14,8 @@ license = {text = "MIT"}
 
 [project.urls]
 "Homepage" = "https://github.com/HaoZeke/probsamplers"
+"Documentation" = "https://scimap.rgoswami.me/guides/probsamplers"
+"Changelog" = "https://github.com/HaoZeke/probsamplers/blob/main/CHANGELOG.org"
 "Bug Tracker" = "https://github.com/HaoZeke/probsamplers/issues"
 
 [project.optional-dependencies]
@@ -44,6 +46,7 @@ docs = [
 [tool.pdm.scripts]
 lint = "black"
 test = "pytest"
+readme = "pandoc --from=org --to=rst --wrap=auto --columns=74 -o README.rst README.org"
 all = {composite = ["lint tests/ probsamplers/", "test -v tests/"]}
 
 [tool.black]
