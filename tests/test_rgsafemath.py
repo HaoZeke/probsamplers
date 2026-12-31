@@ -1,9 +1,11 @@
 """Certified rgsafemath precision, scale-safety, and rank-invariance tests."""
 
 import math
+from fractions import Fraction
 
 import numpy as np
 import pytest
+import rgsafemath as sm
 from scipy.stats import multivariate_normal
 
 from probsamplers.distributions.mvn import MultivariateNormal
@@ -12,6 +14,23 @@ from probsamplers.mcmc.mcmc import (
     certified_autocorrelation,
     certified_mean,
 )
+
+
+def _solve_2x2_exact(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    a00 = Fraction.from_float(float(a[0, 0]))
+    a01 = Fraction.from_float(float(a[0, 1]))
+    a10 = Fraction.from_float(float(a[1, 0]))
+    a11 = Fraction.from_float(float(a[1, 1]))
+    b0 = Fraction.from_float(float(b[0]))
+    b1 = Fraction.from_float(float(b[1]))
+    det = a00 * a11 - a01 * a10
+    return np.array(
+        [
+            float((a11 * b0 - a01 * b1) / det),
+            float((-a10 * b0 + a00 * b1) / det),
+        ],
+        dtype=np.float64,
+    )
 
 
 def test_mvn_ill_conditioned_and_bit_reproducible():
@@ -24,13 +43,37 @@ def test_mvn_ill_conditioned_and_bit_reproducible():
 
     dist = MultivariateNormal(mu, cov)
     grad = dist.gradLogDensity(x)
-    # Refined SPD residual ||cov @ grad - (mu - x)||_inf should be near machine eps
-    res = np.linalg.norm(cov @ grad - (mu - x), ord=np.inf)
-    rhs = np.linalg.norm(mu - x, ord=np.inf)
-    assert res <= 1e-13 * rhs
+    rhs = mu - x
+    # Exact rational solution for the 2x2 ill-conditioned system
+    grad_exact = _solve_2x2_exact(cov, rhs)
+    rel_fwd = np.linalg.norm(grad - grad_exact, ord=np.inf) / np.linalg.norm(
+        grad_exact, ord=np.inf
+    )
+    assert rel_fwd <= 1e-14
 
-    expected_ld = multivariate_normal(mu, cov).logpdf(x)
-    np.testing.assert_allclose(dist.logDensity(x), expected_ld, rtol=1e-12)
+    # Normwise backward error with compensated residual dot products
+    res = np.array(
+        [sm.repro_dot(cov[i], grad) - rhs[i] for i in range(cov.shape[0])],
+        dtype=np.float64,
+    )
+    denom = np.linalg.norm(cov, ord=np.inf) * np.linalg.norm(
+        grad, ord=np.inf
+    ) + np.linalg.norm(rhs, ord=np.inf)
+    assert np.linalg.norm(res, ord=np.inf) / denom <= 1e-15
+
+    # Compare logDensity against exact rational quadratic form
+    exact_sq = float(
+        sum(
+            Fraction.from_float(float(rhs[i]))
+            * Fraction.from_float(float(grad_exact[i]))
+            for i in range(2)
+        )
+    )
+    expected_ld = -0.5 * math.log(2.0 * math.pi) * 2 - dist.logDet - 0.5 * exact_sq
+    np.testing.assert_allclose(dist.logDensity(x), expected_ld, rtol=1e-14)
+    # Also agrees with scipy within scipy's unrefined conditioning accuracy
+    scipy_ld = multivariate_normal(mu, cov).logpdf(x)
+    np.testing.assert_allclose(dist.logDensity(x), scipy_ld, rtol=1e-6)
 
 
 def test_donut_blue_norm2_extreme_scales_and_gradient():

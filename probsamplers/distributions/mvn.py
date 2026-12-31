@@ -48,8 +48,15 @@ class MultivariateNormal:
 
     def logDensity(self, x):
         """Return the normal log density at x."""
-        z = np.ascontiguousarray(self._whiten(x), dtype=np.float64)
-        sq = sm.repro_dot(z, z)
+        diff = np.ascontiguousarray(self.mean - x, dtype=np.float64)
+        try:
+            grad, _, _ = sm.spd_solve_refine(
+                self.covMat, diff, max_iters=4, tol=1e-14
+            )
+            sq = sm.repro_dot(diff, grad)
+        except ValueError:
+            z = np.ascontiguousarray(self._whiten(x), dtype=np.float64)
+            sq = sm.repro_dot(z, z)
         # logDet is the log determinant of L, where covariance = L L.T.
         return sm.repro_sum(
             np.array([self.constant, -self.logDet, -0.5 * sq], dtype=np.float64)
