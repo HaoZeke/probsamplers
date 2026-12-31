@@ -1,8 +1,7 @@
 # Common
 import abc
 import numpy as np
-import scipy
-from collections import namedtuple
+import rgsafemath as sm
 
 # Internal libraries
 import probsamplers.distributions as pbsd
@@ -34,11 +33,6 @@ class baseTargetDistrib(metaclass=abc.ABCMeta):
         """Returns the gradient of the probability density"""
         raise NotImplementedError
 
-    @abc.abstractmethod
-    def gradLogDensity(self, x):
-        """Returns the gradient of the probability density"""
-        raise NotImplementedError
-
     def plotDensity(
         self,
         xlim={"low": -1.5, "high": 1.5},
@@ -51,7 +45,9 @@ class baseTargetDistrib(metaclass=abc.ABCMeta):
         zz = np.zeros((nstep, nstep))
         for i in np.arange(0, nstep):
             for j in np.arange(0, nstep):
-                zz[i, j] = np.exp(self.logDensity([xx[i, j], yy[i, j]]))
+                zz[i, j] = sm.exp_certified(
+                    float(self.logDensity([xx[i, j], yy[i, j]]))
+                )
         return _aux.structs.plotvals(xx=xx, yy=yy, zz=zz)
 
 
@@ -100,15 +96,18 @@ class donutDistrib(baseTargetDistrib):
         self.sigma2 = sigma2
 
     def logDensity(self, x):
-        rval = np.linalg.norm(x)
-        return -1 * np.power(rval - self.radius, 2) / self.sigma2
+        arr = np.ascontiguousarray(x, dtype=np.float64)
+        rval = sm.blue_norm2(arr)
+        diff = rval - self.radius
+        return -(diff * diff) / self.sigma2
 
     def gradLogDensity(self, x):
-        rval = np.linalg.norm(x)
-        return np.array([])
-        gradx0 = x[0] * (self.radius / (rval - 1)) / self.sigma2
-        gradx1 = x[1] * (self.radius / (rval - 1)) / self.sigma2
-        return np.array([gradx0, gradx1])
+        arr = np.ascontiguousarray(x, dtype=np.float64)
+        rval = sm.blue_norm2(arr)
+        if rval == 0.0:
+            return np.zeros_like(arr)
+        scale = -2.0 * (rval - self.radius) / (rval * self.sigma2)
+        return scale * arr
 
 
 class funnelDistrib(baseTargetDistrib):
@@ -116,34 +115,36 @@ class funnelDistrib(baseTargetDistrib):
         super().__init__(xmin, xmax)
 
     def f(self, x, m, s):
-        return (
-            -0.5 * np.log(2.0 * np.pi)
-            - np.log(s)
-            - 0.5 * np.power((np.array(x) - m) / s, 2)
+        s_val = float(s)
+        c = -0.5 * sm.ln_certified(2.0 * np.pi)
+        ln_s = sm.ln_certified(s_val)
+        z = (float(x) - float(m)) / s_val
+        return sm.repro_sum(
+            np.array([c, -ln_s, -0.5 * z * z], dtype=np.float64)
         )
 
     def dfdx(self, x, m, s):
-        return -(x - m) / np.power(s, 2)
+        return -(x - m) / (s * s)
 
     def dfds(self, x, m, s):
-        return np.power(x - m, 2) - np.power(s, 2) / np.power(s, 3)
+        return ((x - m) ** 2 - s * s) / (s**3)
 
     def logDensity(self, x_):
-        x = np.array([x_[1] - 2, x_[0]])
-        m0 = m1 = 0
-        s0 = 3
-        s1 = np.exp(x[0] / 2)
-        return self.f(x[0], m0, s0) + self.f([1], m1, s1)
+        x = np.array([float(x_[1]) - 2.0, float(x_[0])], dtype=np.float64)
+        m0 = m1 = 0.0
+        s0 = 3.0
+        s1 = sm.exp_certified(float(x[0]) / 2.0)
+        return sm.repro_sum(
+            np.array(
+                [self.f(x[0], m0, s0), self.f(x[1], m1, s1)], dtype=np.float64
+            )
+        )
 
     def gradLogDensity(self, x_):
-        x = np.array(x_[1] - 2, x_[0])
-        m0 = m1 = 0
-        s0 = 3
-        s1 = np.exp(x[0] / 2)
-        return np.array(
-            [
-                self.dfdx(x[1], m1, np.exp(x[0] / 2)),
-                self.dfds(x[0], m0, s0) + np.exp(x[0], 2),
-            ]
-            * self.dfds(x[1], m1, np.exp(x[0] / 2))
-        )
+        x = np.array([float(x_[1]) - 2.0, float(x_[0])], dtype=np.float64)
+        m0 = m1 = 0.0
+        s0 = 3.0
+        s1 = sm.exp_certified(float(x[0]) / 2.0)
+        df_dx0 = self.dfdx(x[0], m0, s0) + 0.5 * s1 * self.dfds(x[1], m1, s1)
+        df_dx1 = self.dfdx(x[1], m1, s1)
+        return np.array([df_dx1, df_dx0], dtype=np.float64)

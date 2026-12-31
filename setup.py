@@ -10,7 +10,8 @@ setup(
     packages=find_packages(include=['probsamplers', 'probsamplers.*']),
     install_requires=[
         'numpy',
-        'scipy'
+        'scipy',
+        'rgsafemath>=0.22.0',
     ],
     extras_require={'plotting': ['matplotlib>=2.2.0', 'jupyter']},
 )
