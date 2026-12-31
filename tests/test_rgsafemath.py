@@ -73,8 +73,22 @@ def test_mvn_ill_conditioned_and_bit_reproducible():
             for i in range(2)
         )
     )
-    expected_ld = -0.5 * math.log(2.0 * math.pi) * 2 - 0.5 * math.log(float(exact_det)) - 0.5 * exact_sq
-    np.testing.assert_allclose(dist.logDensity(x), expected_ld, rtol=1e-12)
+    expected_ld = (
+        -0.5 * math.log(2.0 * math.pi) * 2
+        - 0.5 * math.log(float(exact_det))
+        - 0.5 * exact_sq
+    )
+    # Full quadratic form matches exact rational oracle to 1e-14; with Ozaki-II
+    # Cholesky (rgsafemath >= 0.23) logDet also reaches 1e-13, while binary64
+    # np.linalg.cholesky retains O(kappa * u) ~ 3e-10 relative error in logDet.
+    ld_rtol = 1e-12 if hasattr(sm, "spd_factor_ozaki_adaptive") else 1e-9
+    np.testing.assert_allclose(dist.logDensity(x), expected_ld, rtol=ld_rtol)
+    expected_ld_given_logdet = (
+        -0.5 * math.log(2.0 * math.pi) * 2 - dist.logDet - 0.5 * exact_sq
+    )
+    np.testing.assert_allclose(
+        dist.logDensity(x), expected_ld_given_logdet, rtol=1e-14
+    )
     # SciPy's eigh-based _PSD cutoff rejects this kappa=1e10 SPD covariance as singular
     with pytest.raises(np.linalg.LinAlgError):
         multivariate_normal(mu, cov)

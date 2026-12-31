@@ -15,9 +15,13 @@ class MultivariateNormal:
         self.constant = -0.5 * sm.ln_certified(2.0 * np.pi) * self.dim
         self.covMat = np.asarray(covMat, dtype=np.float64)
         assert self.covMat.shape == (self.dim, self.dim)
-        self.covL = np.linalg.cholesky(self.covMat)
-        diag = np.ascontiguousarray(self.covL.diagonal(), dtype=np.float64)
-        self.logDet = sm.repro_sum(sm.ln_certified_slice(diag))
+        if hasattr(sm, "spd_factor_ozaki_adaptive"):
+            self.covL, full_log_det, _ = sm.spd_factor_ozaki_adaptive(self.covMat)
+            self.logDet = 0.5 * full_log_det
+        else:
+            self.covL = np.linalg.cholesky(self.covMat)
+            diag = np.ascontiguousarray(self.covL.diagonal(), dtype=np.float64)
+            self.logDet = sm.repro_sum(sm.ln_certified_slice(diag))
 
     @staticmethod
     def getNormal():
