@@ -51,7 +51,7 @@ class MultivariateNormal:
         diff = np.ascontiguousarray(self.mean - x, dtype=np.float64)
         try:
             grad, _, _ = sm.spd_solve_refine(
-                self.covMat, diff, max_iters=4, tol=1e-14
+                self.covMat, diff, max_iters=4, tol=0.0
             )
             sq = sm.repro_dot(diff, grad)
         except ValueError:
@@ -67,7 +67,7 @@ class MultivariateNormal:
         diff = np.ascontiguousarray(self.mean - x, dtype=np.float64)
         try:
             grad, _, _ = sm.spd_solve_refine(
-                self.covMat, diff, max_iters=4, tol=1e-14
+                self.covMat, diff, max_iters=4, tol=0.0
             )
             return grad
         except ValueError:
