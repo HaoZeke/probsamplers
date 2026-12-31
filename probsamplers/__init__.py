@@ -2,6 +2,6 @@
 
 __author__ = """Rohit Goswami"""
 __email__ = "rog32@hi.is"
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 
 from . import distributions

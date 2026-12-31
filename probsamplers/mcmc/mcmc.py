@@ -1,4 +1,46 @@
+import abc
+import copy
+import functools
+
+import numpy as np
+import rgsafemath as sm
+
+import probsamplers.distributions as pbsd
 from probsamplers import _aux
+
+
+def certified_mean(values):
+    """Return the rank-invariant reproducible mean of a 1D sample array."""
+    arr = np.ascontiguousarray(values, dtype=np.float64).reshape(-1)
+    if arr.size == 0:
+        raise ValueError("cannot compute mean of an empty chain")
+    return sm.repro_sum(arr) / float(arr.size)
+
+
+def certified_autocorrelation(values, lag_range=201):
+    """Return lag autocorrelations using exact reproducible sums and dots."""
+    arr = np.ascontiguousarray(values, dtype=np.float64).reshape(-1)
+    n = arr.size
+    if n == 0:
+        raise ValueError("cannot compute autocorrelation of an empty chain")
+    limit = min(int(lag_range), n)
+    out = np.empty(limit, dtype=np.float64)
+    out[0] = 1.0
+    for lag in range(1, limit):
+        head = arr[:-lag]
+        tail = arr[lag:]
+        m_head = sm.repro_sum(head) / float(head.size)
+        m_tail = sm.repro_sum(tail) / float(tail.size)
+        dh = np.ascontiguousarray(head - m_head, dtype=np.float64)
+        dt = np.ascontiguousarray(tail - m_tail, dtype=np.float64)
+        var_h = sm.repro_dot(dh, dh)
+        var_t = sm.repro_dot(dt, dt)
+        if var_h <= 0.0 or var_t <= 0.0:
+            out[lag] = np.nan
+        else:
+            out[lag] = sm.repro_dot(dh, dt) / np.sqrt(var_h * var_t)
+    return out
+
 
 class baseChains(metaclass=abc.ABCMeta):
     def __init__(self, targetDist):
@@ -60,20 +102,16 @@ class baseChains(metaclass=abc.ABCMeta):
         fig = plt.figure(figsize=(width, height), dpi=400)
 
     def computeMean(self, chain):
-        """Computes the chain mean"""
-        return np.mean(chain)  # TODO: figure this out
+        """Computes the rank-invariant reproducible chain mean."""
+        return certified_mean(chain)
 
     def computeAutocorrelation(self, lagRange=201):
-        """Get the autocorrelation"""
-
-        def acf(x, lagRange):
-            return np.array(
-                [1]
-                + [np.corrcoef(x[:-i], x[i:])[0, 1] for i in range(1, lagRange)]
-            )
-
+        """Get the reproducible autocorrelation."""
         dat = self.extractAllXY()
-        return (acf(dat.x, lagRange), acf(dat.y, lagRange))
+        return (
+            certified_autocorrelation(dat.x, lagRange),
+            certified_autocorrelation(dat.y, lagRange),
+        )
 
     @functools.cached_property
     def extractDensity(
@@ -83,9 +121,11 @@ class baseChains(metaclass=abc.ABCMeta):
 
     def extractXYSamples(self, accepted=True, burnin=500):
         """Extract a pandas dataframe of the x,y pairs"""
+        import pandas as pd
+
         assert self.stepNum > burnin, f"Step must be greater than {burnin}"
         assert self.dim == 2, f"Samples only for dim == 2, got {self.dim}"
-        if accepted == True:
+        if accepted:
             dat = pd.DataFrame(
                 [
                     (x.proposal[0], x.proposal[1])
@@ -105,6 +145,8 @@ class baseChains(metaclass=abc.ABCMeta):
         return dat
 
     def extractAllXY(self, burnin=500):
+        import pandas as pd
+
         dat = pd.DataFrame(
             [(x.proposal[0], x.proposal[1]) for x in self.traj[burnin:-1]]
         )
@@ -118,6 +160,8 @@ class baseChains(metaclass=abc.ABCMeta):
         title="",
     ):
         """Overlay samples on a target distribution"""
+        import matplotlib.pyplot as plt
+
         paccepted = self.extractXYSamples(accepted=True)
         prejected = self.extractXYSamples(accepted=False)
         res = self.extractDensity(xlim=xlim, ylim=ylim)
@@ -133,6 +177,8 @@ class baseChains(metaclass=abc.ABCMeta):
 
     def plotTrace(self, burnin=500, title=""):
         """Generate a trace plot"""
+        import matplotlib.pyplot as plt
+
         dat = self.extractAllXY(burnin=burnin)
         fig = plt.figure()
         plt.plot(np.arange(len(dat.x)), dat.x, label=r"$x$")
@@ -145,6 +191,8 @@ class baseChains(metaclass=abc.ABCMeta):
         return fig
 
     def plotAutocorrelations(self, lagRange=301, title=""):
+        import matplotlib.pyplot as plt
+
         acx, acy = self.computeAutocorrelation(lagRange)
         fig = plt.figure()
         kplot = np.arange(lagRange)
@@ -184,7 +232,9 @@ class RandomWalkMetropolisHastingsMC(baseChains):
         logAcceptRatio = self.targetDist.logDensity(
             proposal
         ) - self.targetDist.logDensity(self.chain[-1])
-        if np.random.default_rng().uniform() < np.exp(logAcceptRatio):
+        if np.random.default_rng().uniform() < sm.exp_certified(
+            float(logAcceptRatio)
+        ):
             self.chain.append(proposal)
             isaccept = True
         else:
@@ -263,7 +313,9 @@ class HamiltonianMC(baseChains):
         ) + self.targetDist.logDensity(propMomenta)
         logAcceptRatio = propHamiltonian - currentHamiltonian
         # Determine outcome
-        if np.random.default_rng().standard_normal() < np.exp(logAcceptRatio):
+        if np.random.default_rng().standard_normal() < sm.exp_certified(
+            float(logAcceptRatio)
+        ):
             self.chain.append(propPositions)
             isaccept = True
         else:
