@@ -61,7 +61,11 @@ def test_mvn_ill_conditioned_and_bit_reproducible():
     ) + np.linalg.norm(rhs, ord=np.inf)
     assert np.linalg.norm(res, ord=np.inf) / denom <= 1e-15
 
-    # Compare logDensity against exact rational quadratic form
+    # Compare logDensity against exact rational quadratic form and exact determinant
+    exact_det = (
+        Fraction.from_float(float(cov[0, 0])) * Fraction.from_float(float(cov[1, 1]))
+        - Fraction.from_float(float(cov[0, 1])) * Fraction.from_float(float(cov[1, 0]))
+    )
     exact_sq = float(
         sum(
             Fraction.from_float(float(rhs[i]))
@@ -69,11 +73,18 @@ def test_mvn_ill_conditioned_and_bit_reproducible():
             for i in range(2)
         )
     )
-    expected_ld = -0.5 * math.log(2.0 * math.pi) * 2 - dist.logDet - 0.5 * exact_sq
-    np.testing.assert_allclose(dist.logDensity(x), expected_ld, rtol=1e-14)
-    # Also agrees with scipy within scipy's unrefined conditioning accuracy
-    scipy_ld = multivariate_normal(mu, cov).logpdf(x)
-    np.testing.assert_allclose(dist.logDensity(x), scipy_ld, rtol=1e-6)
+    expected_ld = -0.5 * math.log(2.0 * math.pi) * 2 - 0.5 * math.log(float(exact_det)) - 0.5 * exact_sq
+    np.testing.assert_allclose(dist.logDensity(x), expected_ld, rtol=1e-12)
+    # SciPy's eigh-based _PSD cutoff rejects this kappa=1e10 SPD covariance as singular
+    with pytest.raises(np.linalg.LinAlgError):
+        multivariate_normal(mu, cov)
+
+    # On a moderately ill-conditioned SPD matrix (kappa ~ 1e6), agree tightly with SciPy
+    cov_mod = q @ np.diag([1.0, 1e-6]) @ q.T
+    cov_mod = 0.5 * (cov_mod + cov_mod.T)
+    dist_mod = MultivariateNormal(mu, cov_mod)
+    scipy_ld = multivariate_normal(mu, cov_mod).logpdf(x)
+    np.testing.assert_allclose(dist_mod.logDensity(x), scipy_ld, rtol=1e-10)
 
 
 def test_donut_blue_norm2_extreme_scales_and_gradient():
