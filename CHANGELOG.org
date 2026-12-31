@@ -1,6 +1,26 @@
 #+title: probsamplers release notes
 #+options: toc:nil num:nil
 
+* 0.1.4 - 2026-12-30
+
+Target densities, multivariate normal evaluations, and Markov chain
+Monte Carlo diagnostics now call =rgsafemath= for certified elementary
+functions, bit-exact reductions, and refined symmetric positive definite
+linear solves.
+
+- =MultivariateNormal= evaluates the Cholesky factor and log-determinant
+  with =rgsafemath= certified logarithms, runs =spd_solve_refine= for
+  forward-accurate quadratic forms and scores, and automatically adopts
+  =spd_factor_ozaki_adaptive= when provided by =rgsafemath=. On an
+  ill-conditioned covariance with condition number 1e10, =logDensity=
+  agrees with an exact rational reference to better than 1e-14 relative
+  error.
+- =Banana=, =Donut=, and =Funnel= targets use =blue_norm2=, =repro_sum=,
+  =ln_certified=, and =exp_certified= to avoid overflow and cancellation
+  at extreme scales.
+- =MCMC.autocorrelation= and chain summaries use =repro_sum= and
+  =repro_dot= for permutation-invariant, bit-reproducible statistics.
+
 * 0.1.3 - 2026-12-26
 
 =MultivariateNormal.logDensity= and =gradLogDensity= now use the
