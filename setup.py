@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name='probsamplers',
-    version='0.1.3',
+    version='0.1.4',
     description='JupyterLab version of mcmc-demo',
     author='Rohit Goswami',
     author_email='rog32@hi.is',
@@ -10,7 +10,8 @@ setup(
     packages=find_packages(include=['probsamplers', 'probsamplers.*']),
     install_requires=[
         'numpy',
-        'scipy'
+        'scipy',
+        'rgsafemath>=0.22.0',
     ],
     extras_require={'plotting': ['matplotlib>=2.2.0', 'jupyter']},
 )
